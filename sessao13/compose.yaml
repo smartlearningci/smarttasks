@@ -1,0 +1,36 @@
+# Ambiente Docker de administração: todas as ferramentas cloud e Kubernetes num único contentor.
+
+services:
+  cloud-admin:
+    # Constrói a imagem administrativa com o Dockerfile desta pasta.
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: smarttasks-cloud-admin
+    hostname: cloud-admin
+
+    # A raiz do laboratório está montada em /workspace.
+    working_dir: /workspace
+
+    # Persistência dos fontes e perfis cloud; o socket permite administrar o Docker do PC.
+    volumes:
+      - .:/workspace
+      # Mantém a sessão Azure CLI entre arranques (não publicar).
+      - ./config/azure:/root/.azure
+      # Mantém o perfil AWS e a cache das credenciais (não publicar).
+      - ./config/aws:/root/.aws
+      # Mantém o kubeconfig local (não publicar).
+      - ./config/kube:/root/.kube
+      # Utiliza o daemon existente; este acesso é poderoso e só deve ser usado em ambiente confiável.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    environment:
+      - TZ=Europe/Lisbon
+      - KUBECONFIG=/root/.kube/config
+
+    # Permite aceder às portas locais do k3d e do HAProxy.
+    network_mode: host
+
+    stdin_open: true
+    tty: true

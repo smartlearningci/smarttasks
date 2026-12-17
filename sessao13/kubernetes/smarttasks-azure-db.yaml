@@ -1,0 +1,59 @@
+# Atualiza o Deployment SmartTasks: troca o host da BD local pelo PostgreSQL Azure comum.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smarttasks
+  namespace: smarttasks
+spec:
+  # Uma réplica; o Service e Ingress da primeira fase são preservados.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smarttasks
+  template:
+    metadata:
+      labels:
+        app: smarttasks
+    spec:
+      containers:
+        - name: smarttasks
+          image: smarttasks:sessao13
+          # Usa a mesma imagem importada localmente.
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          env:
+            - name: APP_ENV
+              value: KUBERNETES
+            # O script substitui __PG_HOST__ pelo FQDN real do PostgreSQL Azure.
+            - name: PGHOST
+              value: __PG_HOST__
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: smarttasks
+            # Utilizador aplicacional dedicado, não o administrador da BD.
+            - name: PGUSER
+              value: smarttasksapp
+            - name: PGPASSWORD
+              valueFrom:
+                # Password do utilizador Azure obtida do Secret.
+                secretKeyRef:
+                  name: postgres-azure-secret
+                  key: PGPASSWORD
+            # verify-full valida certificado e nome do servidor.
+            - name: PGSSLMODE
+              value: verify-full
+            # Certificados raiz do pacote certifi incluído na imagem.
+            - name: PGSSLROOTCERT
+              value: /usr/local/lib/python3.12/site-packages/certifi/cacert.pem
+            - name: PGCONNECT_TIMEOUT
+              value: "15"
+          # Verifica que o servidor HTTP arrancou.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 5

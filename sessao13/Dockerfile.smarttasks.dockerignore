@@ -1,0 +1,14 @@
+.git
+**/__pycache__
+**/.venv
+**/.env
+**/.env.*
+sessao13/credentials
+sessao13/config
+sessao13/state
+sessao13/images
+**/.terraform
+**/*.tfstate*
+**/*.tfplan
+**/*.tfvars
+**/*.tfvars.json

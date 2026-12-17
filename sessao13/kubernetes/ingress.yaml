@@ -1,0 +1,22 @@
+# Ingress: Traefik encaminha caminhos HTTP para o Service SmartTasks.
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: smarttasks-ingress
+  namespace: smarttasks
+spec:
+  # Seleciona o controlador Traefik instalado pelo K3s.
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          # Todos os caminhos são encaminhados para o Service da aplicação.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: smarttasks
+                port:
+                  # Porta do Service, que encaminha para o contentor.
+                  number: 8000

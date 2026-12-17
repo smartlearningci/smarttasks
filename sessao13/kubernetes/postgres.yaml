@@ -1,0 +1,88 @@
+# PostgreSQL local: PVC, Deployment e Service; fase inicial, independente da BD Azure.
+
+apiVersion: v1
+# Pedido de volume persistente para guardar dados fora do ciclo de vida do Pod.
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: smarttasks
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # StorageClass local-path disponibilizada por K3s.
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+# Mantém uma instância PostgreSQL, recria o Pod quando necessário.
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: smarttasks
+spec:
+  replicas: 1
+  # Recreate evita aceder ao mesmo volume local em simultâneo.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          # Reutiliza a imagem importada para o cluster quando disponível.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: smarttasks
+            - name: POSTGRES_USER
+              value: smarttasks
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                # A password é lida do Secret criado pelo script, nunca escrita no manifesto.
+                secretKeyRef:
+                  name: postgres-secret
+                  key: PGPASSWORD
+          # Monta o volume de dados no diretório esperado pelo PostgreSQL.
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          # Só anuncia a base como pronta se pg_isready responder.
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - smarttasks
+                - -d
+                - smarttasks
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data
+---
+apiVersion: v1
+# Nome DNS estável postgres, acessível internamente no cluster.
+kind: Service
+metadata:
+  name: postgres
+  namespace: smarttasks
+spec:
+  # Não publica a porta PostgreSQL no exterior.
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432

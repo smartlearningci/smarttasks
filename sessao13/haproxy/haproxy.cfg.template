@@ -1,0 +1,45 @@
+# Modelo de HAProxy. O script substitui os marcadores de endereço pelos valores reais.
+
+# Logs enviados para stdout do contentor.
+global
+    log stdout format raw local0
+
+# Modo HTTP e limites de espera para evitar pedidos bloqueados indefinidamente.
+defaults
+    log global
+    mode http
+    option httplog
+    timeout connect 10s
+    timeout client 60s
+    timeout server 60s
+    timeout check 10s
+
+# Ponto único de entrada: porta 8088, apenas no PC.
+frontend smarttasks_frontend
+    bind 127.0.0.1:8088
+    default_backend smarttasks_multicloud
+
+# Conjunto de três servidores independentes que servem a mesma aplicação.
+backend smarttasks_multicloud
+    # Distribui pedidos sucessivos pelos servidores considerados saudáveis.
+    balance roundrobin
+
+    # ACA utiliza encaminhamento baseado no hostname.
+    http-request set-header Host __AZURE_HOST__
+    # Identifica o backend real que respondeu; usado na demonstração.
+    http-response set-header X-SmartTasks-Backend %[srv_name]
+
+    # Testa a API e a ligação à BD, não apenas a existência do servidor HTTP.
+    option httpchk
+    http-check send meth GET uri /api/tasks ver HTTP/1.1 hdr Host __AZURE_HOST__
+    http-check expect status 200
+
+    # Verificação a cada dez segundos: duas falhas retiram o servidor, um sucesso volta a incluí-lo.
+    default-server inter 10s fall 2 rise 1
+
+    # Backend local, exposto pelo Traefik do k3d.
+    server kubernetes 127.0.0.1:8081 check
+    # Backend Azure com HTTPS, certificado verificado e SNI/hostname correto.
+    server azure __AZURE_HOST__:443 ssl verify required ca-file /usr/local/etc/haproxy/ca.pem sni str(__AZURE_HOST__) check-sni __AZURE_HOST__ verifyhost __AZURE_HOST__ check
+    # Backend Fargate; endereço público atual e porta 8000, acesso limitado pelo Security Group.
+    server aws __AWS_IP__:8000 check

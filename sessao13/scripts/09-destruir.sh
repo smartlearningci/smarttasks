@@ -15,16 +15,18 @@ for pair in "aws:$AW" "azure:$AZ"; do
     tf "$dir" state list
   else echo "Sem state $name; não serão eliminados recursos por nome."; fi
 done
-if docker container inspect smarttasks-haproxy >/dev/null 2>&1; then
-  if [[ "$(docker inspect --format '{{index .Config.Labels "smarttasks.session13"}}' smarttasks-haproxy)" == "$TF_VAR_acr_name" ]]; then
-    docker rm -f smarttasks-haproxy
-  else echo "HAProxy não pertence a este pacote: preservado."; fi
-fi
+for name in smarttasks-haproxy smarttasks-haproxy-browser; do
+  if docker container inspect "$name" >/dev/null 2>&1; then
+    if [[ "$(docker inspect --format '{{index .Config.Labels "smarttasks.session13"}}' "$name")" == "$TF_VAR_acr_name" ]]; then
+      docker rm -f "$name"
+    else echo "Contentor $name não pertence a este pacote: preservado."; fi
+  fi
+done
 if [[ -f config/owned-cluster ]]; then
   k3d cluster delete "$CLUSTER"
   rm -f config/owned-cluster
 fi
-rm -f config/pg-host.env config/aws-ip.env config/client-ip.env haproxy/haproxy.cfg haproxy/ca.pem
+rm -f config/pg-host.env config/aws-ip.env config/client-ip.env haproxy/haproxy.cfg haproxy/haproxy-browser.cfg haproxy/ca.pem
 echo "Estado Azure (false esperado após destruição completa):"
 az group exists --name rg-smarttasks-s13
 echo "Clusters ECS na região (verificar ausência de smarttasks-s13):"

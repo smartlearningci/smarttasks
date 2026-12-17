@@ -9,6 +9,7 @@ images/
 *.tfvars.json
 **/.ipynb_checkpoints/
 haproxy/haproxy.cfg
+haproxy/haproxy-browser.cfg
 haproxy/ca.pem
 .env
 

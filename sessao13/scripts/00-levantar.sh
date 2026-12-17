@@ -9,4 +9,5 @@ for script in 01-preparar 02-local 03-azure 04-migrar-kubernetes 05-aws 06-hapro
     echo "=== $script ==="
     bash "scripts/$script.sh"
 done
-echo "SmartTasks: http://localhost:8088"
+echo "SmartTasks no browser do PC: http://localhost:8089"
+echo "HAProxy original dentro de cloud-admin: http://127.0.0.1:8088"

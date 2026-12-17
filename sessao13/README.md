@@ -27,7 +27,7 @@ Após confirmar as contas e os custos potenciais, levantar a infraestrutura:
 
     LAB_APPLY=YES bash scripts/00-levantar.sh
 
-Abrir http://localhost:8088. O comando utiliza os ficheiros OpenTofu, Kubernetes e HAProxy deste projeto. A receita de imagem atual usa os fontes existentes no GitHub e um adaptador de arranque; não é uma reprodução binária da imagem do ensaio anterior. A instalação automatizada precisa de um ensaio integral.
+Abrir **http://localhost:8089** no browser do PC. Dentro do cloud-admin, o HAProxy original responde em http://127.0.0.1:8088. O Docker Desktop utiliza um segundo proxy na rede k3d, com a porta 8089 publicada apenas no loopback do PC. O comando utiliza os ficheiros OpenTofu, Kubernetes e HAProxy deste projeto. A receita de imagem atual usa os fontes existentes no GitHub e um adaptador de arranque; não é uma reprodução binária da imagem do ensaio anterior. A instalação automatizada precisa de um ensaio integral.
 
 ## 3. Testar
 
@@ -35,9 +35,29 @@ Dentro de cloud-admin:
 
     bash scripts/10-rodar-pedidos.sh 9
 
-O comando envia nove pedidos e identifica o backend que respondeu. Para testar todos os dados partilhados e o failover, com reposição de Kubernetes:
+O comando envia nove pedidos e identifica o backend que respondeu. No terminal do PC (na pasta sessao13), testar o proxy publicado com `PROXY_URL=http://127.0.0.1:8089 bash scripts/10-rodar-pedidos.sh 30`. Para testar todos os dados partilhados e o failover, com reposição de Kubernetes:
 
     bash scripts/07-testar.sh
+
+## Recuperar após mudança de IP público
+
+Se ambos os proxies devolverem 503 e o acesso direto à Azure devolver 403, confirmar o IP público dentro de cloud-admin: 
+
+    curl -4fsS https://api.ipify.org
+    az containerapp ingress access-restriction list -g rg-smarttasks-s13 -n ca-smarttasks-s13 -o table
+
+A mudança de IPv4 público pode bloquear simultaneamente a ACA, o PostgreSQL (incluindo Kubernetes) e o Security Group AWS. Não abrir as regras a toda a Internet. Para instalações deste pacote, executar dentro de cloud-admin:
+
+    LAB_APPLY=YES bash scripts/08-atualizar-rede.sh
+
+O script descobre o IP do PC e o IP atual da task Fargate, atualiza as regras com OpenTofu, aborta planos com mudanças inesperadas e regenera ambos os proxies. Se um plano for recusado, rever antes de aplicar. O IP da task é dinâmico; não fixar endereços do ensaio no código.
+
+## Endereços para demonstração
+
+- Kubernetes: http://localhost:8081.
+- Azure: Portal Azure → Resource groups → rg-smarttasks-s13 → ca-smarttasks-s13 → Overview → Application URL; ou no cloud-admin: `az containerapp show -g rg-smarttasks-s13 -n ca-smarttasks-s13 --query properties.configuration.ingress.fqdn -o tsv` (prefixar https://).
+- AWS: região eu-north-1 → ECS → smarttasks-s13 → Services → smarttasks → Tasks → task RUNNING → Networking → IP público/ENI → Public IPv4; usar http://IP:8000. A função discover_aws_ip em scripts/common.sh consulta ECS e a ENI. Não é um IP fixo.
+- HAProxy: http://localhost:8089 no PC; http://127.0.0.1:8088 dentro de cloud-admin.
 
 ## Princípios e limites
 
@@ -61,14 +81,14 @@ O comando envia nove pedidos e identifica o backend que respondeu. Para testar t
 | `LAB_APPLY=YES bash scripts/05-aws.sh` | Criar ECR/ECS e Fargate, publicar imagem, descobrir IP, criar firewall Azure. |
 | `scripts/06-haproxy.sh` | Gerar configuração HAProxy real, copiar certificados e iniciar proxy. |
 | `scripts/07-testar.sh` | Criar tarefa, confirmar nos três destinos, distribuir pedidos e simular falha; repor Kubernetes. |
-| `LAB_APPLY=YES bash scripts/08-atualizar-rede.sh` | Atualizar o IP do PC e da task Fargate e recriar HAProxy se a rede mudou. |
-| `LAB_DESTROY=YES bash scripts/09-destruir.sh --destroy` | Destruir AWS primeiro, Azure depois, cluster próprio e proxy próprio; eliminar dados. |
+| `LAB_APPLY=YES bash scripts/08-atualizar-rede.sh` | Atualizar o IP do PC e da task Fargate e recriar ambos os HAProxy se a rede mudou. |
+| `LAB_DESTROY=YES bash scripts/09-destruir.sh --destroy` | Destruir AWS primeiro, Azure depois, cluster próprio e dois proxies próprios; eliminar dados. |
 
 Executar como `bash scripts/<ficheiro>` dentro de cloud-admin. `LAB_APPLY=YES` e `LAB_DESTROY=YES` são confirmações explícitas para executar as operações. Os scripts guardam e aplicam o plano acabado de gerar; para revisão manual, consultar `tofu plan` antes de autorizar. Após um erro, examinar o estado e os logs antes de repetir. Não reaplicar planos antigos.
 
 ## Desmontar e repetir
 
-**A destruição apaga os dados da BD remota e local.** O script utiliza apenas os states desta instalação, confirma a conta Azure/AWS e inclui apenas o cluster e proxy marcados pelo pacote. Não usar para o ensaio original. Após destruir, verificar `state list`, `az group exists --name rg-smarttasks-s13` (false) e a ausência do cluster ECS. Preservam-se a imagem SmartTasks, os providers, os logins e os segredos locais (fora do Git). Repetir fases 02–07 após voltar a confirmar autenticação e IP; executar fase 01 novamente se necessário. Para parar o contentor administrativo sem apagar state: `docker compose down` no PC. Isso não apaga serviços cloud: executar a destruição primeiro.
+**A destruição apaga os dados da BD remota e local.** O script utiliza apenas os states desta instalação, confirma a conta Azure/AWS e inclui apenas o cluster e proxies marcados pelo pacote. Não usar para o ensaio original. Após destruir, verificar `state list`, `az group exists --name rg-smarttasks-s13` (false) e a ausência do cluster ECS. Preservam-se a imagem SmartTasks, os providers, os logins e os segredos locais (fora do Git). Repetir fases 02–07 após voltar a confirmar autenticação e IP; executar fase 01 novamente se necessário. Para parar o contentor administrativo sem apagar state: `docker compose down` no PC. Isso não apaga serviços cloud: executar a destruição primeiro.
 
 ## Referências técnicas
 

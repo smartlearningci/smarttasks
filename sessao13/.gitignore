@@ -1,0 +1,17 @@
+credentials/
+config/
+state/
+images/
+**/.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+*.tfvars.json
+**/.ipynb_checkpoints/
+haproxy/haproxy.cfg
+haproxy/ca.pem
+.env
+
+notebooks/
+*.ipynb
+assets/

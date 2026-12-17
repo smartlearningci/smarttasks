@@ -1,0 +1,7 @@
+credentials
+config
+state
+images
+.git
+**/.terraform
+*.zip

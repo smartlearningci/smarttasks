@@ -1,0 +1,17 @@
+# Imagem da aplicação, construída desde a raiz do repositório com o código SmartTasks publicado.
+
+# Build context: raiz do repositório smarttasks, não a pasta sessao13.
+# Runtime Python compacto para os três ambientes.
+FROM python:3.12-slim
+WORKDIR /code
+# Dependências copiadas primeiro para aproveitar a cache de build.
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt && python -c "import certifi, psycopg; print(certifi.where())"
+# Código da API e interface da aplicação.
+COPY app/ ./app/
+# Adaptador de arranque exigido pela configuração comum ACA/ECS.
+COPY sessao13/bootstrap-smarttasks.py ./app/bootstrap.py
+# Porta interna da aplicação; publicação depende de Kubernetes/ACA/ECS.
+EXPOSE 8000
+# Arranque idêntico em todos os ambientes.
+CMD ["python", "-m", "app.bootstrap"]
